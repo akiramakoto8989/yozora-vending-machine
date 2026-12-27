@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜ふかしラジオ</title>
+<meta name="claude:search" content="An interactive late-night radio toy. Drag the glowing yellow tuning scale and static made of pink dots gathers into a moving halftone picture: a cats' meeting, a whale, a night train, a lighthouse. Eight imaginary stations to find, plus hidden crossed signals between neighbouring ones, with optional synthesised sound. Ultramarine, pink and yellow, text in Japanese. ラジオ, 砂嵐, 混信.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+/* 群青の夜に桃色の点、目盛りだけが電球色。主役は砂嵐が絵になる瞬間 */
+:root{color-scheme:dark;--night:#1f2d94;--deep:#121a5e;--pink:#ffb6c1;--lamp:#ffe257;--paper:#fff4f2}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--paper);font:500 16px/1.6 "Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;overflow-x:clip}
+button{font:inherit;font-weight:700;color:inherit;background:none;border:2px solid currentColor;border-radius:4px;min-height:46px;padding:6px 18px;cursor:pointer;touch-action:manipulation}
+button:hover{background:var(--paper);color:var(--night);border-color:var(--paper)}
+button:active{transform:translateY(2px)}
+:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{min-height:100%;display:grid;grid-template-rows:minmax(250px,1fr) auto auto auto}
+#pic{position:relative;overflow:hidden}
+#pic canvas{position:absolute;inset:0;width:100%;height:100%}
+#say{padding:18px max(4vw,16px) 20px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:4px 32px;align-items:end;min-height:132px}
+#name{margin:0;font:400 clamp(29px,5.4vw,64px)/1.12 "Dela Gothic One","Zen Kaku Gothic New",sans-serif;color:var(--pink);word-break:keep-all;overflow-wrap:anywhere}
+#line{margin:0;font-size:clamp(16px,1.7vw,20px);line-height:1.6;min-height:3.2em;display:flex;align-items:end}
+@media(max-width:640px){#say{grid-template-columns:minmax(0,1fr);min-height:164px;align-content:start;padding-block:14px 12px}#line{align-items:start}}
+</style>
+<main>
+<div id="pic"><canvas id="cv" role="img" aria-label="砂嵐の点でできた絵"></canvas></div>
+<div id="say"><h2 id="name">ねこ集会中継</h2><p id="line">本日の議題は、塀の上の順番です。</p></div>
+<style>
+#dial{position:relative;background:var(--lamp);color:var(--deep)}
+#tune{overflow-x:auto;scrollbar-width:none;cursor:grab;touch-action:pan-x;user-select:none;-webkit-user-select:none}
+#tune::-webkit-scrollbar{display:none}#tune.drag{cursor:grabbing}#tune:focus-visible{outline:4px solid var(--deep);outline-offset:-6px}
+#strip{position:relative;height:124px;margin-inline:50vw;background:repeating-linear-gradient(90deg,var(--deep) 0 2px,transparent 2px 40px) 0 0/100% 18px no-repeat,repeating-linear-gradient(90deg,var(--deep) 0 3px,transparent 3px 200px) 0 0/100% 32px no-repeat}
+#strip span,#strip b{position:absolute;white-space:nowrap;transform:translateX(-50%)}
+#strip span{top:34px;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+#strip b{bottom:12px;font:400 17px/1.3 "Dela Gothic One",sans-serif}
+#strip b.x{bottom:14px;font:700 14px/1.3 "Zen Kaku Gothic New",sans-serif}
+#needle{position:absolute;left:50%;top:0;bottom:44px;width:5px;margin-left:-2px;background:#e0264c;pointer-events:none}
+#foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:16px max(4vw,16px) 18px;background:var(--deep)}
+#foot h1{font:400 18px/1.3 "Dela Gothic One",sans-serif;margin:0 auto 0 0}
+#foot p{margin:0;flex-basis:100%;font-size:14px;line-height:1.6;color:#d6dcff}
+#snd[aria-pressed=true]{background:var(--lamp);border-color:var(--lamp);color:var(--deep)}
+@media(max-width:640px){#foot h1{flex-basis:100%}#foot button{flex:1;padding-inline:4px}#strip{height:112px}}
+</style>
+<div id="dial"><div id="tune" tabindex="0" role="slider" aria-label="周波数" aria-valuemin="550" aria-valuemax="1550" aria-valuenow="600"><div id="strip"></div></div><div id="needle"></div></div>
+<div id="foot"><h1>夜ふかしラジオ</h1>
+<button id="prev">前の局</button><button id="next">次の局</button><button id="snd" aria-pressed="false">音を出す</button>
+<p><span id="count"></span>　目盛りを左右に動かして局を探します。となり合う局の間では、混信することがあります。</p></div>
+</main>
+<script>{
+const $=i=>document.getElementById(i),LO=550,HI=1550,PX=4,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// 周波数, 局名, アナウンス
+const S=[
+[600,'ねこ集会中継',['本日の議題は、塀の上の順番です。','議長がまだ寝ています。しばらくお待ちください。','反対1、賛成0、毛づくろい3。']],
+[645,'くじら深海放送',['水深2000メートルから、ゆっくりお送りします。','ただいまの歌は、去年の春に歌いはじめたものです。','次の息つぎは、40分後の予定です。']],
+[870,'雨音専門局',['今夜は、傘に落ちる音をお送りします。','つづいて瓦、トタン、水たまりの順に鳴ります。','降っていない地域の方は、想像でお楽しみください。']],
+[915,'夜行列車 車内放送',['次は、まだ名前のない駅です。','窓ぎわの席から順に、眠くなります。','この列車は、朝に着く予定です。']],
+[1130,'月面天気予報',['今夜は晴れ。あすも晴れ。その次も晴れです。','餅つきのため、一部で粉が舞うでしょう。','地球の出が見ごろです。']],
+[1175,'やかん生放送',['まもなく沸きます。','まだです。ふたを開けないでください。','お茶の葉をご用意ください。']],
+[1420,'渡り鳥交通情報',['北の空は、順調に流れています。','先頭を交代するため、少しだけ混み合います。','雁の列は、への字で進んでいます。']],
+[1465,'灯台のひとりごと',['ぐるり。異常なし。','ぐるり。船がひとつ、手をふった気がする。','ぐるり。今夜もよく回る。']]];
+// 混信: となり合う2局のまん中
+const M=[['くじら、集会に出席',['議長が目を覚ましました。','「大きすぎる」との意見が出ています。']],['雨の中を、夜行列車',['傘をさした駅員が、手をふっています。','窓の水玉が、うしろへ流れていきます。']],['月で湯を沸かす',['湯気が地球まで届きそうです。','うさぎが湯のみを持って並びました。']],['灯台、鳥を案内する',['ぐるり。こちらです。','ぐるり。一列でどうぞ。']]].map((m,i)=>[(S[i*2][0]+S[i*2+1][0])/2,...m]);
+let found=new Set([0]),mixed=new Set;
+try{const s=JSON.parse(localStorage.getItem('yofukashi')||'{}');for(const i of s.f||[])if(S[i])found.add(i);for(const i of s.m||[])if(M[i])mixed.add(i)}catch(e){}
+const keep=()=>{try{localStorage.setItem('yofukashi',JSON.stringify({f:[...found],m:[...mixed]}))}catch(e){}};
+function marks(){let h='';for(let k=550;k<=HI;k+=50)h+=`<span style="left:${(k-LO)*PX}px">${k}</span>`;
+ for(const i of found)h+=`<b style="left:${(S[i][0]-LO)*PX}px">${S[i][1].split(' ')[0].replace(/(中継|専門局|放送|天気予報|生放送|交通情報|のひとりごと)$/,'')}</b>`;
+ for(const i of mixed)h+=`<b class="x" style="left:${(M[i][0]-LO)*PX}px">混信</b>`;
+ $('strip').innerHTML=h;$('count').textContent=`見つけた局 ${found.size}/8、混信 ${mixed.size}/4。`}
+$('strip').style.width=(HI-LO)*PX+'px';marks();
+// 選局
+const tune=$('tune');let f=600,go=0,gliding=false;
+const halt=()=>{cancelAnimationFrame(go);gliding=false};
+const read=()=>{f=Math.min(HI,Math.max(LO,LO+tune.scrollLeft/PX))};
+const set=k=>{tune.scrollLeft=(k-LO)*PX;read()};
+function glide(k){halt();if(still)return set(k);const a=f,t0=performance.now(),d=Math.min(1700,500+Math.abs(k-a)*4);
+ const st=t=>{const p=Math.min(1,(t-t0)/d),e=p<.5?2*p*p:1-2*(1-p)**2;set(a+(k-a)*e);if(p<1)go=requestAnimationFrame(st);else gliding=false};gliding=true;go=requestAnimationFrame(st)}
+const seek=d=>{const c=d>0?S.find(s=>s[0]>f+3):S.filter(s=>s[0]<f-3).pop();glide((c||(d>0?S[0]:S[7]))[0])};
+tune.addEventListener('scroll',read);
+$('prev').onclick=()=>{wake();seek(-1)};$('next').onclick=()=>{wake();seek(1)};
+tune.onkeydown=e=>{const k={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(k){e.preventDefault();halt();set(f+k*(e.shiftKey?10:2))}else if(e.key=='PageUp'||e.key=='PageDown'){e.preventDefault();seek(e.key=='PageUp'?1:-1)}else if(e.key=='Home'||e.key=='End'){e.preventDefault();glide(e.key=='Home'?LO:HI)}};
+tune.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();halt();tune.scrollLeft+=e.deltaY*.5}},{passive:false});
+let grab=null;
+tune.onpointerdown=e=>{halt();if(e.pointerType=='mouse'){grab=[e.clientX,tune.scrollLeft];tune.setPointerCapture(e.pointerId);tune.classList.add('drag')}};
+tune.onpointermove=e=>{if(grab)tune.scrollLeft=grab[1]-(e.clientX-grab[0])};
+tune.onpointerup=tune.onpointercancel=()=>{grab=null;tune.classList.remove('drag')};
+// 明瞭度
+const ss=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
+const mixAt=()=>M.map(m=>1-ss(3,10,Math.abs(f-m[0])));
+function clear(){const m=mixAt();return S.map((s,i)=>Math.max(1-ss(4,20,Math.abs(f-s[0])),m[i>>1]))}
+// 絵: 高さ1、横は中央が0。赤=濃さ、緑=電球色
+const v=n=>`rgb(${n*255|0},0,0)`,Y='rgb(255,255,0)',K='#000';
+const el=(c,x,y,a,b,s,r=0)=>{c.fillStyle=s;c.beginPath();c.ellipse(x,y,a,b,r,0,7);c.fill()};
+const poly=(c,s,...p)=>{c.fillStyle=s;c.beginPath();p.forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.closePath();c.fill()};
+function cat(c,x,y,h,t,n){c.save();c.translate(x,y);c.scale(h,h);const w=Math.sin(t*1.6+n)*.12;
+ c.strokeStyle=v(.8);c.lineWidth=.1;c.lineCap='round';c.beginPath();c.moveTo(.2,-.06);c.quadraticCurveTo(.52,-.04,.46+w,-.42);c.stroke();
+ el(c,0,-.27,.27,.31,v(.92));el(c,0,-.7,.25,.2,v(1));poly(c,v(1),[-.24,-.74],[-.22,-1.02],[-.04,-.86]);poly(c,v(1),[.24,-.74],[.22,-1.02],[.04,-.86]);
+ const shut=(t*.7+n*1.7)%4<.18;for(const s of[-1,1])if(shut){c.fillStyle=K;c.fillRect(s*.105-.05,-.71,.1,.03)}else{el(c,s*.105,-.71,.07,.075,K);el(c,s*.105,-.71,.05,.055,Y)}c.restore()}
+const DRAW=[
+(c,t,w)=>{for(let i=-5;i<=5;i++){const x=i*.46,h=[.6,.38,.46][Math.abs(i)%3];if(Math.abs(x)<w+.3)cat(c,x,.9,h,t,i+6)}c.fillStyle=v(.42);c.fillRect(-w,.9,2*w,.1);c.fillStyle=K;for(let x=-3;x<3;x+=.3)c.fillRect(x,.9,.012,.1)},
+(c,t,w)=>{const k=Math.min(1.15,w/.74);c.save();c.translate(Math.sin(t*.3)*.05,.34+Math.sin(t*.6)*.03);c.scale(k,k);const a=Math.sin(t*1.1)*.09;
+ c.fillStyle=v(1);c.beginPath();c.moveTo(-.6,.02);c.bezierCurveTo(-.58,-.24,-.1,-.28,.2,-.12);c.quadraticCurveTo(.36,-.04,.5,-.06+a);c.lineTo(.62,-.2+a);c.quadraticCurveTo(.66,-.08+a,.57,.0+a);c.quadraticCurveTo(.66,.06+a,.68,.15+a);c.quadraticCurveTo(.56,.12+a,.48,.03+a);c.bezierCurveTo(.2,.2,-.54,.28,-.6,.02);c.fill();
+ c.strokeStyle=K;c.lineWidth=.013;for(let i=0;i<4;i++){c.beginPath();c.moveTo(-.55+i*.02,.075+i*.028);c.quadraticCurveTo(-.3,.12+i*.026,-.06,.1+i*.024);c.stroke()}
+ poly(c,v(.6),[-.16,.12],[.02,.12],[-.02,.3+a*.5]);el(c,-.4,-.01,.026,.026,K);el(c,-.4,-.01,.014,.014,Y);c.restore();
+ for(let i=0;i<14;i++){const y=1-((t*.09+i*.37)%1.1);el(c,((i*.618)%1-.5)*2*w+Math.sin(t+i)*.02,y,.012+i%3*.007,.012+i%3*.007,v(.6))}},
+(c,t,w)=>{c.strokeStyle=v(.7);c.lineWidth=.009;for(let i=0;i<70;i++){const x=((i*.618)%1-.5)*2.2*w,y=(t*(.9+i%5*.12)+i*.271)%1;if(Math.abs(x)<.38&&y>.26&&y<.72)continue;c.beginPath();c.moveTo(x,y);c.lineTo(x-.016,y+.085);c.stroke()}
+ c.strokeStyle=v(.9);c.lineWidth=.022;c.beginPath();c.moveTo(0,.12);c.lineTo(0,.62);c.quadraticCurveTo(0,.69,.05,.69);c.quadraticCurveTo(.1,.69,.1,.63);c.stroke();
+ c.fillStyle=v(1);c.beginPath();c.moveTo(-.42,.42);c.bezierCurveTo(-.36,.04,.36,.04,.42,.42);for(let i=0;i<4;i++)c.quadraticCurveTo(.315-i*.21,.35,.21-i*.21,.42);c.fill();c.strokeStyle=K;c.lineWidth=.012;for(const s of[-1,1]){c.beginPath();c.moveTo(0,.14);c.quadraticCurveTo(s*.19,.2,s*.21,.41);c.stroke()}
+ c.strokeStyle=v(.55);c.lineWidth=.01;for(let i=0;i<9;i++){const p=(t*.7+i*.31)%1,x=((i*.382)%1-.5)*2*w;c.globalAlpha=1-p;c.beginPath();c.ellipse(x,.9+i%3*.03,p*.13,p*.03,0,0,7);c.stroke()}c.globalAlpha=1},
+(c,t,w)=>{const m=(t*.05)%1.2;for(let i=-3;i<4;i++)el(c,i*1.2-m*1,.76,.72,.26,v(.17));
+ const L=.86,o=(t*.42)%L;for(let i=-4;i<5;i++){const x=i*L-o;c.fillStyle=v(1);c.beginPath();c.roundRect(x,.55,L-.03,.3,.035);c.fill();c.fillStyle=v(.45);c.fillRect(x,.77,L-.03,.025);for(let j=0;j<4;j++){c.fillStyle=K;c.fillRect(x+.045+j*.196,.6,.155,.14);c.fillStyle=Y;c.fillRect(x+.057+j*.196,.612,.131,.116);if((j*3+i+9)%4==0){el(c,x+.12+j*.196,.672,.032,.036,K);c.fillRect(x+.075+j*.196,.7,.09,.03)}}for(const q of[.12,.24,.58,.7])el(c,x+q,.87,.04,.04,v(.75))}
+ c.fillStyle=v(.8);c.fillRect(-w,.915,2*w,.014);const s=(t*.42)%.12;for(let x=-w-.12;x<w+.1;x+=.12)c.fillRect(x-s+.12,.94,.07,.02)},
+(c,t,w)=>{el(c,0,.36,.31,.31,Y);const d=n=>`rgb(${n*255|0},${n*255|0},0)`;const h=Math.max(0,Math.sin(t*2.6))*.06;
+ el(c,-.06,.44,.085,.1,K);el(c,-.03,.31,.06,.055,K);el(c,-.055,.21,.018,.07,K,-.2);el(c,.0,.21,.018,.07,K,.15);el(c,-.14,.5,.03,.03,K);el(c,.0,.53,.07,.022,K);
+ poly(c,K,[.1,.46],[.22,.46],[.19,.55],[.13,.55]);c.save();c.translate(.04,.4);c.rotate(-.35+h*7);c.fillStyle=K;c.fillRect(-.05,-.015,.17,.026);c.fillRect(.09,-.03,.045,.09);c.restore();
+ for(let i=0;i<40;i++){const x=((i*.618)%1-.5)*2*w,y=(i*.377)%.8;if(x*x+(y-.36)**2>.14)el(c,x,y,.007+i%4*.003,.007+i%4*.003,v(.45+.4*Math.sin(t*1.4+i)))}
+ c.fillStyle=v(.3);c.beginPath();c.moveTo(-w-.4,1);c.lineTo(-w-.4,.88);c.quadraticCurveTo(0,.76,w+.4,.88);c.lineTo(w+.4,1);c.fill();el(c,-.4,.92,.09,.022,K);el(c,.36,.9,.12,.025,K)},
+(c,t,w)=>{const sh=Math.sin(t*26)*.004;for(let i=0;i<9;i++){const x=(i-4)*.045;poly(c,Y,[x-.025,.985],[x+Math.sin(t*9+i)*.012,.91+Math.sin(t*7+i*2)*.02],[x+.025,.985])}
+ c.save();c.translate(sh,0);c.strokeStyle=v(.8);c.lineWidth=.03;c.beginPath();c.ellipse(0,.6,.2,.19,0,Math.PI*1.04,Math.PI*1.96);c.stroke();
+ c.fillStyle=v(1);c.beginPath();c.moveTo(-.2,.6);c.quadraticCurveTo(0,.53,.2,.6);c.bezierCurveTo(.33,.7,.31,.88,.23,.89);c.lineTo(-.23,.89);c.bezierCurveTo(-.31,.88,-.33,.7,-.2,.6);c.fill();poly(c,v(1),[-.26,.8],[-.47,.6],[-.4,.565],[-.22,.68]);
+ c.fillStyle=K;c.fillRect(-.2,.615,.4,.012);el(c,0,.548+Math.abs(sh)*4,.032,.026,v(1));el(c,.12,.72,.03,.06,v(.45),.4);c.restore();
+ for(let k=0;k<3;k++)for(let i=0;i<34;i++){const p=(i/34+t*.13)%1,x=-.44-p*.12+Math.sin(p*9+k*2-t*1.5)*(.02+p*.09)+(k-1)*p*.12;el(c,x+p*.42,.55-p*.56,.014+p*.03,.014+p*.03,v(.62*(1-p)))}},
+(c,t,w)=>{const k=Math.min(1,w/.79);for(let i=0;i<4;i++){const x=((i*.71+t*.02)%1-.5)*2.6*w;el(c,x,.7+i%2*.14,.36,.035,v(.24));el(c,x+.1,.67+i%2*.14,.2,.04,v(.24))}
+ for(let i=-4;i<=4;i++){const a=Math.abs(i),x=(i*.155+.02*Math.sin(t*.5+i))*k,y=.16+a*.085+Math.sin(t*.9+a)*.012,s=(.105-a*.007)*Math.max(.8,k),u=Math.sin(t*4.4-a*.7)*.75;c.fillStyle=v(1);c.beginPath();c.moveTo(x-s*1.25,y-u*s*.8);c.quadraticCurveTo(x-s*.55,y-s*.42-u*s*.3,x,y-s*.06);c.quadraticCurveTo(x+s*.55,y-s*.42-u*s*.3,x+s*1.25,y-u*s*.8);c.quadraticCurveTo(x+s*.5,y+s*.06-u*s*.1,x,y+s*.34);c.quadraticCurveTo(x-s*.5,y+s*.06-u*s*.1,x-s*1.25,y-u*s*.8);c.fill()}},
+(c,t,w)=>{const a=t*.8,q=Math.cos(a),l=Math.max(w+.3,1.2);const g=.05+.12*Math.abs(q);if(Math.abs(q)>.08){const e=q>0?1:-1,r=l*Math.min(1,Math.abs(q)*1.3);poly(c,'rgb(190,190,0)',[0,.375],[e*r,.375-g],[e*r,.375+g])}
+ poly(c,v(1),[-.075,.44],[.075,.44],[.125,.92],[-.125,.92]);poly(c,v(.35),[-.088,.55],[.088,.55],[.098,.65],[-.098,.65]);poly(c,v(.35),[-.108,.76],[.108,.76],[.117,.85],[-.117,.85]);
+ c.fillStyle=v(.9);c.fillRect(-.11,.425,.22,.024);c.fillStyle=Y;c.fillRect(-.06,.325,.12,.1);poly(c,v(1),[-.085,.325],[0,.24],[.085,.325]);el(c,0,.97,.34,.075,v(.5));
+ c.strokeStyle=v(.62);c.lineWidth=.014;for(let r=0;r<3;r++){c.beginPath();for(let x=-w;x<=w;x+=.03){const y=.89+r*.04+Math.sin(x*11+t*(1.3-r*.2)+r*2)*.011;x==-w?c.moveTo(x,y):c.lineTo(x,y)}c.save();c.globalCompositeOperation='destination-over';c.stroke();c.restore()}}];
+// 点描
+const cv=$('cv'),g=cv.getContext('2d'),off=document.createElement('canvas'),o=off.getContext('2d',{willReadFrequently:true});
+let W=1,H=1,cell=8,nx=1,ny=1,A,G;const N=new Float32Array(8192).map(Math.random);
+function size(){W=$('pic').clientWidth;H=$('pic').clientHeight;cell=Math.max(W<560?5.2:6.4,Math.sqrt(W*H/13000));nx=Math.ceil(W/cell);ny=Math.ceil(H/cell);off.width=nx;off.height=ny;A=new Float32Array(nx*ny);G=new Uint8Array(nx*ny);const r=Math.min(devicePixelRatio||1,2);cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0);const k=f;tune.scrollLeft=(k-LO)*PX}
+const ro=new ResizeObserver(size);ro.observe($('pic'));
+function paint(t,cl){A.fill(0);G.fill(0);const top=Math.max(...cl);
+ cl.forEach((k,i)=>{if(k<.02)return;o.setTransform(1,0,0,1,0,0);o.globalAlpha=1;o.clearRect(0,0,nx,ny);const sh=i==4?.27*ss(.3,.9,cl[5]):i==5?-.17*ss(.3,.9,cl[4]):0;o.setTransform(ny,0,0,ny,nx/2+sh*ny,0);DRAW[i](o,t,nx/ny/2);const d=o.getImageData(0,0,nx,ny).data;for(let j=0,p=0;j<A.length;j++,p+=4){const x=d[p]*d[p+3]/65025*k;if(x>A[j]){A[j]=x;G[j]=d[p+1]>110?1:0}}});
+ g.clearRect(0,0,W,H);const n=1-top,sh=still?0:Math.floor(t*14)*977,R=cell*.56;
+ for(const y of[0,1]){g.fillStyle=y?'#ffe257':'#ffb6c1';g.beginPath();for(let j=0;j<A.length;j++){if(G[j]!=y)continue;const z=N[(j*7+sh+(j>>5)*13)&8191];let a=Math.max(.035,A[j]);if(n>.01)a=a*(1-n*.75)+z*z*z*n*.95;const r=R*Math.sqrt(a);if(r<.35)continue;const X=(j%nx+.5)*cell,Q=((j/nx|0)+.5)*cell;g.moveTo(X+r,Q);g.arc(X,Q,r,0,6.284)}g.fill()}}
+// 音
+let ac,out,hiss,G8=[],loud=false,next=S.map(()=>0);
+function nz(){const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1;return b}
+let NB;function boot(){ac=new (window.AudioContext||webkitAudioContext)();out=ac.createGain();out.gain.value=0;const hp=ac.createBiquadFilter(),lp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=130;lp.type='lowpass';lp.frequency.value=4200;out.connect(hp).connect(lp).connect(ac.destination);NB=nz();
+ const loop=(fr,ty,to)=>{const s=ac.createBufferSource(),q=ac.createBiquadFilter();s.buffer=NB;s.loop=true;q.type=ty;q.frequency.value=fr;s.connect(q).connect(to);s.start()};
+ hiss=ac.createGain();hiss.gain.value=0;hiss.connect(out);loop(2200,'bandpass',hiss);
+ G8=S.map(()=>{const a=ac.createGain();a.gain.value=0;a.connect(out);return a});
+ const lvl=(i,x)=>{const a=ac.createGain();a.gain.value=x;a.connect(G8[i]);return a};loop(1500,'lowpass',lvl(2,.16));loop(300,'lowpass',lvl(3,.2));loop(420,'lowpass',lvl(7,.16));loop(3000,'highpass',lvl(5,.03))}
+function wake(){if(ac&&loud)ac.resume()}
+function tone(i,a,b,len,vol,type='sine',at=0){const t=ac.currentTime+at,s=ac.createOscillator(),e=ac.createGain();s.type=type;s.frequency.setValueAtTime(a,t);s.frequency.exponentialRampToValueAtTime(b,t+len);e.gain.setValueAtTime(.0001,t);e.gain.linearRampToValueAtTime(vol,t+Math.min(.3,len*.25));e.gain.exponentialRampToValueAtTime(.0001,t+len);s.connect(e).connect(G8[i]);s.start(t);s.stop(t+len)}
+function hit(i,fr,len,vol,at=0){const t=ac.currentTime+at,s=ac.createBufferSource(),q=ac.createBiquadFilter(),e=ac.createGain();s.buffer=NB;q.type='bandpass';q.frequency.value=fr;e.gain.setValueAtTime(vol,t);e.gain.exponentialRampToValueAtTime(.0001,t+len);s.connect(q).connect(e).connect(G8[i]);s.start(t,Math.random());s.stop(t+len)}
+const rn=(a,b)=>a+Math.random()*(b-a),pent=[392,440,523,587,659,784,880];
+const PLAY=[()=>{const p=rn(.8,1.25);tone(0,560*p,900*p,.16,.16,'triangle');tone(0,900*p,430*p,.4,.16,'triangle',.15);for(let i=0;i<4;i++)tone(0,2600,2500,.05,.04,'sine',.9+i*.09);return rn(1.6,3)},
+()=>{const p=rn(170,260);tone(1,p,p*rn(1.3,1.9),1.7,.3);tone(1,p*1.6,p*.8,2.2,.22,'sine',1.5);return rn(3.6,5)},
+()=>{hit(2,rn(900,2600),.05,.5);return rn(.05,.22)},
+()=>{hit(3,240,.12,1.4);hit(3,300,.12,1.2,.16);return 1.05},
+()=>{const p=pent[Math.random()*7|0];tone(4,p,p*.999,2.2,.14);if(Math.random()<.4)tone(4,p*1.5,p*1.498,1.8,.07,'sine',.35);return rn(.5,1.1)},
+()=>{tone(5,rn(260,420),rn(500,800),.07,.12);if(Math.random()<.06)tone(5,1300,2100,1.8,.06);return rn(.06,.2)},
+()=>{const p=rn(700,1100);tone(6,p,p*1.35,.12,.1,'triangle');tone(6,p*1.3,p*.9,.14,.1,'triangle',.13);return rn(.35,1.2)},
+()=>{tone(7,147,139,2.4,.4,'triangle');tone(7,220,208,2.2,.12,'triangle');return 5.5}];
+$('snd').onclick=()=>{loud=!loud;try{if(!ac)boot();ac.resume();out.gain.setTargetAtTime(loud?.8:0,ac.currentTime,.08)}catch(e){loud=false}$('snd').textContent=loud?'音を止める':'音を出す';$('snd').setAttribute('aria-pressed',loud)};
+function sound(cl){if(!ac||!loud)return;const t=ac.currentTime;hiss.gain.setTargetAtTime(.015+(1-Math.max(...cl))*.3,t,.05);cl.forEach((k,i)=>{G8[i].gain.setTargetAtTime(k*k,t,.06);if(k>.1&&t>next[i])next[i]=t+PLAY[i]()})}
+// 文字
+let state='',since=0,shown='';
+function words(t,cl){const m=mixAt().findIndex(x=>x>.6),s=cl.findIndex(x=>x>.6),key=m>=0?'m'+m:s>=0?'s'+s:'n';
+ if(key!=state){state=key;since=t}
+ if(!gliding&&t-since>.3){if(m>=0&&!mixed.has(m)){mixed.add(m);marks();keep()}else if(m<0&&s>=0&&!found.has(s)){found.add(s);marks();keep()}}
+ let a,b;if(key=='n'){const near=S.reduce((p,q)=>Math.abs(q[0]-f)<Math.abs(p[0]-f)?q:p);a='砂嵐';b=Math.abs(near[0]-f)<70?`もう少し${near[0]>f?'右':'左'}で、声がします。`:'まだ何も聞こえません。目盛りを動かしてください。'}
+ else{const d=key[0]=='m'?M[m]:S[s];a=d[1];b=d[2][still?0:Math.floor((t-since)/5.5)%d[2].length]}
+ if(a+b!=shown){shown=a+b;$('name').textContent=a;$('line').textContent=b;cv.setAttribute('aria-label',key=='n'?'砂嵐':a+'の絵');tune.setAttribute('aria-valuetext',`${Math.round(f)}キロヘルツ、${a}`)}
+ tune.setAttribute('aria-valuenow',Math.round(f))}
+let was=0;
+function frame(ms){requestAnimationFrame(frame);if(ms-was<31)return;was=ms;const t=ms/1000,cl=clear();paint(still?3:t,cl);sound(cl);words(t,cl)}
+size();set(600);requestAnimationFrame(frame);
+}</script>
+</body>
+</html>
